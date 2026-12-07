@@ -15,7 +15,7 @@
   .locline{font-weight:600;color:#3f6652;margin-bottom:8px}
   .progress{font-size:14px;color:#555;margin:6px 0}
   label{display:block;font-size:14px;margin:14px 0 6px;color:#555}
-  input,textarea{width:100%;box-sizing:border-box;font-size:20px;padding:12px;border:1px solid #bbb;border-radius:8px;font-family:inherit}
+  input,textarea,select{width:100%;box-sizing:border-box;font-size:20px;padding:12px;border:1px solid #bbb;border-radius:8px;font-family:inherit;background:#fff}
   textarea{font-size:16px;min-height:70px;resize:vertical}
   button{font-size:18px;padding:14px;border:0;border-radius:8px;background:#7fa892;color:#fff;margin-top:12px;cursor:pointer;width:100%}
   button.secondary{background:#a8a29e}
@@ -42,15 +42,24 @@
   .pick.selected{background:#7fa892;color:#fff}
   #singleNote{text-align:center;font-size:20px;font-weight:600;color:#3f6652;padding:20px 0}
 
-  /* Photo */
+  /* Photo: after a photo is taken, Retake becomes a small button and Next stays primary */
   #photoPreview{width:100%;border-radius:10px;margin-top:12px;background:#eee}
   #photoInput{display:none}
+  button.retake{width:auto;display:block;margin-top:8px;margin-inline-start:auto;padding:8px 14px;font-size:14px;background:#fff;color:#3f6652;border:1px solid #7fa892}
 
   /* Scanner */
   #video{width:100%;border-radius:10px;background:#000;margin-top:10px}
   #status{text-align:center;min-height:24px;margin:10px 0;color:#555}
   #code{font-family:monospace;font-size:18px;word-break:break-all;direction:ltr;unicode-bidi:embed}
   #qty{direction:ltr;text-align:start}
+
+  /* Size and color rows */
+  button.link{background:transparent;color:#3f6652;font-size:14px;padding:8px 0;margin-top:6px;width:100%}
+  .vrow{display:grid;grid-template-columns:1fr 1fr 64px 36px;gap:6px;align-items:center;margin-top:6px}
+  .vhead{font-size:12px;color:#777;margin-top:12px}
+  .vrow select{font-size:15px;padding:8px;width:100%}
+  .vrow .vqty{font-size:16px;padding:8px;text-align:center}
+  .vrow .vdel{margin:0;padding:6px 0;font-size:18px;background:#fff;color:#777;border:1px solid #bbb}
 
   .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:12px 18px;border-radius:8px;max-width:90%;text-align:center;z-index:10}
 </style>
@@ -125,13 +134,26 @@
     <button class="secondary changeLocBtn" data-i18n="changeLoc"></button>
   </section>
 
-  <!-- Step 3: count and note -->
+  <!-- Step 3: count, size and color, and note -->
   <section id="entry" class="card hidden">
     <div class="locline" data-loc></div>
     <h3 data-i18n="step3"></h3>
     <div><span data-i18n="barcodeLabel"></span> <span id="code"></span></div>
-    <label for="qty" data-i18n="numberOfItems"></label>
-    <input id="qty" inputmode="numeric" autocomplete="off">
+
+    <button id="addVariantsBtn" class="secondary" data-i18n="addVariants"></button>
+
+    <div id="qtyWrap">
+      <label for="qty" data-i18n="numberOfItems"></label>
+      <input id="qty" inputmode="numeric" autocomplete="off">
+    </div>
+
+    <div id="variantPanel" class="hidden">
+      <div id="variantRows"></div>
+      <button id="addRowBtn" class="secondary" data-i18n="addRow"></button>
+      <div id="variantTotal" class="progress"></div>
+      <button id="removeVariantsBtn" class="link" data-i18n="removeVariants"></button>
+    </div>
+
     <label for="note" data-i18n="note"></label>
     <textarea id="note"></textarea>
     <button id="saveBtn" data-i18n="save"></button>
@@ -144,7 +166,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
 <script>
 // Paste the Apps Script web app URL here (see Code.gs setup steps)
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz-pZ7aKlUvigmSRm0uLyQXzwxvir2kmwVUBos_ghGc8DW0XSyssIvxduX9GS0Rcc2afQ/exec';
+const APPS_SCRIPT_URL = 'PASTE_WEB_APP_URL_HERE';
 
 // ---------- Translations ----------
 // Entries that are the same in both languages stay in English on purpose.
@@ -170,6 +192,16 @@ const T = {
     step3: '3. Enter the count',
     barcodeLabel: 'Barcode:',
     numberOfItems: 'Number of items',
+    addVariants: 'Add size or color',
+    addRow: 'Add another row',
+    removeVariants: 'Remove size and color',
+    removeRow: 'Remove row',
+    sizeLabel: 'Size',
+    colorLabel: 'Color',
+    qtyLabel: 'Qty',
+    choose: 'Choose',
+    rowTotal: 'Total for this barcode: {units} units',
+    variantError: 'Choose a size or color, and enter a whole-number quantity, for each row.',
     note: 'Note (optional)',
     save: 'Save',
     cancel: 'Cancel',
@@ -205,6 +237,16 @@ const T = {
     step3: '3. أدخل الكمية',
     barcodeLabel: 'الباركود:',
     numberOfItems: 'عدد القطع',
+    addVariants: 'إضافة مقاس أو لون',
+    addRow: 'إضافة صف آخر',
+    removeVariants: 'إزالة المقاس واللون',
+    removeRow: 'حذف الصف',
+    sizeLabel: 'المقاس',
+    colorLabel: 'اللون',
+    qtyLabel: 'الكمية',
+    choose: 'اختر',
+    rowTotal: 'إجمالي هذا الباركود: {units} وحدة',
+    variantError: 'اختر مقاساً أو لوناً، وأدخل كمية صحيحة، لكل صف.',
     note: 'ملاحظة (اختياري)',
     save: 'حفظ',
     cancel: 'إلغاء',
@@ -221,6 +263,85 @@ const T = {
   }
 };
 
+// ---------- Size and color lists ----------
+// Each language has its own order. The value (v) is saved to the sheet in
+// English, the same way location names are. The label (l) is what staff see.
+const SIZES = {
+  en: [
+    { v: 'Small', l: 'Small' },
+    { v: 'Medium', l: 'Medium' },
+    { v: 'Large', l: 'Large' },
+    { v: 'X large', l: 'X large' },
+    { v: 'Small 100 cm', l: 'Small 100 cm' },
+    { v: 'Single 120 cm', l: 'Single 120 cm' },
+    { v: 'Double 180 cm', l: 'Double 180 cm' },
+    { v: 'King 200 cm', l: 'King 200 cm' },
+    { v: 'Other', l: 'Other' }
+  ],
+  ar: [
+    { v: 'Small', l: 'صغير' },
+    { v: 'Medium', l: 'متوسط' },
+    { v: 'Large', l: 'كبير' },
+    { v: 'X large', l: 'كبير جداً' },
+    { v: 'Small 100 cm', l: 'مفرد، 100 cm' },
+    { v: 'Single 120 cm', l: 'مفرد ونص، 120 cm' },
+    { v: 'Double 180 cm', l: 'مزدوج 180 cm' },
+    { v: 'King 200 cm', l: 'كينج 200 cm' },
+    { v: 'Other', l: 'أخرى' }
+  ]
+};
+
+const COLORS = {
+  en: [
+    { v: 'Beige', l: 'Beige' },
+    { v: 'Black', l: 'Black' },
+    { v: 'Blue', l: 'Blue' },
+    { v: 'Brown', l: 'Brown' },
+    { v: 'Clear', l: 'Clear' },
+    { v: 'Cream', l: 'Cream' },
+    { v: 'Gold', l: 'Gold' },
+    { v: 'Green', l: 'Green' },
+    { v: 'Grey', l: 'Grey' },
+    { v: 'Ivory', l: 'Ivory' },
+    { v: 'Mixed', l: 'Mixed' },
+    { v: 'Navy', l: 'Navy' },
+    { v: 'Orange', l: 'Orange' },
+    { v: 'Pink', l: 'Pink' },
+    { v: 'Purple', l: 'Purple' },
+    { v: 'Red', l: 'Red' },
+    { v: 'Rose gold', l: 'Rose gold' },
+    { v: 'Silver', l: 'Silver' },
+    { v: 'White', l: 'White' },
+    { v: 'Wood', l: 'Wood' },
+    { v: 'Yellow', l: 'Yellow' },
+    { v: 'Other', l: 'Other' }
+  ],
+  ar: [
+    { v: 'White', l: 'أبيض' },
+    { v: 'Red', l: 'أحمر' },
+    { v: 'Green', l: 'أخضر' },
+    { v: 'Blue', l: 'أزرق' },
+    { v: 'Black', l: 'أسود' },
+    { v: 'Yellow', l: 'أصفر' },
+    { v: 'Orange', l: 'برتقالي' },
+    { v: 'Purple', l: 'بنفسجي' },
+    { v: 'Brown', l: 'بني' },
+    { v: 'Beige', l: 'بيج' },
+    { v: 'Wood', l: 'خشبي' },
+    { v: 'Gold', l: 'ذهبي' },
+    { v: 'Rose gold', l: 'ذهبي وردي' },
+    { v: 'Grey', l: 'رمادي' },
+    { v: 'Clear', l: 'شفاف' },
+    { v: 'Ivory', l: 'عاجي' },
+    { v: 'Silver', l: 'فضي' },
+    { v: 'Navy', l: 'كحلي' },
+    { v: 'Cream', l: 'كريمي' },
+    { v: 'Mixed', l: 'مختلط' },
+    { v: 'Pink', l: 'وردي' },
+    { v: 'Other', l: 'أخرى' }
+  ]
+};
+
 const LETTERS = 'ABCDEFGHIJKLMNOPQRST'.split('');
 const NUMBERS = ['1','2','3','4','5','6'];
 
@@ -230,7 +351,9 @@ let loc = { aisle: null, unit: null, shelf: null };
 let reader = null;
 let pendingCode = null;                   // barcode waiting for a count
 let currentPhoto = null;                  // base64 JPEG of the current item (no prefix)
-let lastSaved = null;                     // {row, barcode} of the most recent save
+let lastSaved = null;                     // {row, lastRow, barcode} of the most recent save
+let variantsOpen = false;                 // size and color rows showing?
+let variantRows = [];                     // [{size, color, qty}]
 
 const $ = id => document.getElementById(id);
 const SECTIONS = ['langScreen', 'setup', 'photoStep', 'scanner', 'entry'];
@@ -268,6 +391,7 @@ function applyLanguage() {
   updateLocLines();
   updateUndo();
   refreshPicker();
+  renderVariants();
 }
 
 function chooseLanguage(l) {
@@ -411,9 +535,11 @@ function resetItem() {
   $('photoPreview').classList.add('hidden');
   $('photoPreview').src = '';
   $('takePhotoBtn').textContent = t('takePhoto');
+  $('takePhotoBtn').classList.remove('retake');
   $('nextPhotoBtn').disabled = true;
   $('qty').value = '';
   $('note').value = '';
+  clearVariants();
 }
 
 function updateUndo() {
@@ -452,6 +578,7 @@ $('photoInput').onchange = async e => {
     $('photoPreview').src = dataUrl;
     $('photoPreview').classList.remove('hidden');
     $('takePhotoBtn').textContent = t('retakePhoto');
+    $('takePhotoBtn').classList.add('retake');
     $('nextPhotoBtn').disabled = false;
   } catch (err) {
     toast(err.message);
@@ -465,12 +592,14 @@ $('nextPhotoBtn').onclick = () => {
   startScan();
 };
 
-// Undo the most recent save (row and its photo)
+// Undo the most recent save (all of its rows and its photo)
 $('undoBtn').onclick = async () => {
   if (!lastSaved) return;
   $('undoBtn').disabled = true;
   try {
-    const json = await apiPost({ action: 'undo', row: lastSaved.row, barcode: lastSaved.barcode });
+    const json = await apiPost({
+      action: 'undo', row: lastSaved.row, lastRow: lastSaved.lastRow, barcode: lastSaved.barcode
+    });
     if (!json.ok) throw new Error(json.error || t('unknownError'));
     toast(t('undone'));
     lastSaved = null;
@@ -528,18 +657,124 @@ $('backToPhotoBtn').onclick = () => {
   updateUndo();
 };
 
-// ---------- Step 3: count and note ----------
+// ---------- Step 3: count, size and color, and note ----------
 
 function showEntry() {
   $('code').textContent = pendingCode;
   $('qty').value = '';
   $('note').value = '';
+  clearVariants();
   showOnly('entry');
   $('qty').focus();
 }
 
+function newRow() {
+  return { size: '', color: '', qty: '' };
+}
+
+function clearVariants() {
+  variantsOpen = false;
+  variantRows = [];
+  setVariantView();
+}
+
+// Shows either the single count field or the size and color rows
+function setVariantView() {
+  $('variantPanel').classList.toggle('hidden', !variantsOpen);
+  $('qtyWrap').classList.toggle('hidden', variantsOpen);
+  $('addVariantsBtn').classList.toggle('hidden', variantsOpen);
+  renderVariants();
+}
+
+function listFor(kind) {
+  if (kind === 'size') return lang === 'ar' ? SIZES.ar : SIZES.en;
+  return lang === 'ar' ? COLORS.ar : COLORS.en;
+}
+
+function buildSelect(kind, row) {
+  const sel = document.createElement('select');
+  sel.setAttribute('aria-label', t(kind === 'size' ? 'sizeLabel' : 'colorLabel'));
+  const blank = document.createElement('option');
+  blank.value = '';
+  blank.textContent = t('choose');
+  sel.appendChild(blank);
+  listFor(kind).forEach(o => {
+    const op = document.createElement('option');
+    op.value = o.v;
+    op.textContent = o.l;
+    if (row[kind] === o.v) op.selected = true;
+    sel.appendChild(op);
+  });
+  sel.onchange = () => { row[kind] = sel.value; updateVariantTotal(); };
+  return sel;
+}
+
+function renderVariants() {
+  const box = $('variantRows');
+  if (!box) return;
+  box.innerHTML = '';
+
+  const head = document.createElement('div');
+  head.className = 'vrow vhead';
+  [t('sizeLabel'), t('colorLabel'), t('qtyLabel'), ''].forEach(text => {
+    const s = document.createElement('span');
+    s.textContent = text;
+    head.appendChild(s);
+  });
+  box.appendChild(head);
+
+  variantRows.forEach((row, i) => {
+    const r = document.createElement('div');
+    r.className = 'vrow';
+    r.appendChild(buildSelect('size', row));
+    r.appendChild(buildSelect('color', row));
+
+    const q = document.createElement('input');
+    q.className = 'vqty';
+    q.inputMode = 'numeric';
+    q.autocomplete = 'off';
+    q.value = row.qty;
+    q.setAttribute('aria-label', t('qtyLabel'));
+    q.oninput = () => { row.qty = q.value.trim(); updateVariantTotal(); };
+    r.appendChild(q);
+
+    const del = document.createElement('button');
+    del.className = 'vdel';
+    del.textContent = '×';
+    del.setAttribute('aria-label', t('removeRow'));
+    del.onclick = () => { variantRows.splice(i, 1); renderVariants(); };
+    r.appendChild(del);
+
+    box.appendChild(r);
+  });
+
+  updateVariantTotal();
+}
+
+function updateVariantTotal() {
+  const units = variantRows.reduce((s, r) => s + (/^\d+$/.test(r.qty) ? Number(r.qty) : 0), 0);
+  $('variantTotal').textContent = t('rowTotal', { units: units });
+}
+
+$('addVariantsBtn').onclick = () => {
+  variantsOpen = true;
+  if (!variantRows.length) variantRows.push(newRow());
+  setVariantView();
+};
+
+$('addRowBtn').onclick = () => {
+  variantRows.push(newRow());
+  renderVariants();
+};
+
+$('removeVariantsBtn').onclick = () => {
+  clearVariants();
+  $('qty').value = '';
+};
+
 $('cancelBtn').onclick = () => {
   pendingCode = null;
+  clearVariants();
   showOnly('scanner');
   startScan();
 };
@@ -547,8 +782,23 @@ $('cancelBtn').onclick = () => {
 $('qty').addEventListener('keydown', e => { if (e.key === 'Enter') $('saveBtn').click(); });
 
 $('saveBtn').onclick = async () => {
-  const qty = $('qty').value.trim();
-  if (!/^\d+$/.test(qty)) { toast(t('wholeNumber')); return; }
+  const items = [];
+
+  if (variantsOpen) {
+    for (const row of variantRows) {
+      if (!/^\d+$/.test(row.qty) || (!row.size && !row.color)) {
+        toast(t('variantError'));
+        return;
+      }
+      items.push({ size: row.size, color: row.color, quantity: Number(row.qty) });
+    }
+    if (!items.length) { toast(t('variantError')); return; }
+  } else {
+    const qty = $('qty').value.trim();
+    if (!/^\d+$/.test(qty)) { toast(t('wholeNumber')); return; }
+    items.push({ size: '', color: '', quantity: Number(qty) });
+  }
+
   const btn = $('saveBtn');
   btn.disabled = true;
 
@@ -561,13 +811,13 @@ $('saveBtn').onclick = async () => {
       action: 'save',
       ...location,
       barcode: pendingCode,
-      quantity: Number(qty),
+      items: items,
       note: $('note').value.trim(),
       photo: currentPhoto
     });
     if (!json.ok) throw new Error(json.error || t('unknownError'));
     toast(t('saved'));
-    lastSaved = { row: json.row, barcode: pendingCode };
+    lastSaved = { row: json.row, lastRow: json.lastRow, barcode: pendingCode };
     resetItem();
     showOnly('photoStep');               // next item starts with a photo
     updateUndo();
