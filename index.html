@@ -130,6 +130,12 @@
     <h3 data-i18n="step2"></h3>
     <video id="video" playsinline muted></video>
     <div id="status"></div>
+    <button id="typeBarcodeBtn" class="secondary" data-i18n="typeBarcode"></button>
+    <div id="manualBox" class="hidden">
+      <label for="manualCode" data-i18n="barcodeLabel"></label>
+      <input id="manualCode" inputmode="numeric" autocomplete="off">
+      <button id="manualGoBtn" data-i18n="useBarcode"></button>
+    </div>
     <button id="backToPhotoBtn" class="secondary" data-i18n="backPhoto"></button>
     <button class="secondary changeLocBtn" data-i18n="changeLoc"></button>
   </section>
@@ -138,7 +144,8 @@
   <section id="entry" class="card hidden">
     <div class="locline" data-loc></div>
     <h3 data-i18n="step3"></h3>
-    <div><span data-i18n="barcodeLabel"></span> <span id="code"></span></div>
+    <label for="editCode" data-i18n="barcodeLabel"></label>
+    <input id="editCode" inputmode="numeric" autocomplete="off">
 
     <button id="addVariantsBtn" class="secondary" data-i18n="addVariants"></button>
 
@@ -211,6 +218,9 @@ const T = {
     notSaved: 'Not saved ({msg}). Tap Save to try again.',
     wholeNumber: 'Enter a whole number for the count',
     takePhotoFirst: 'Take a photo first',
+    typeBarcode: 'Type barcode instead',
+    useBarcode: 'Use this barcode',
+    enterBarcode: 'Enter a barcode first',
     cannotReadPhoto: 'Could not read photo',
     cameraError: 'Camera error: {msg}. Allow camera access and reload.',
     duplicate: 'This item was already counted here: {entries} entries, {units} units.\n\nCount it again as a separate entry?',
@@ -256,6 +266,9 @@ const T = {
     notSaved: 'لم يتم الحفظ ({msg}). اضغط حفظ للمحاولة مرة أخرى.',
     wholeNumber: 'أدخل عدداً صحيحاً',
     takePhotoFirst: 'التقط صورة أولاً',
+    typeBarcode: 'إدخال الباركود يدوياً',
+    useBarcode: 'استخدام هذا الباركود',
+    enterBarcode: 'أدخل الباركود أولاً',
     cannotReadPhoto: 'تعذرت قراءة الصورة',
     cameraError: 'خطأ في الكاميرا: {msg}. اسمح بالوصول إلى الكاميرا وأعد التحميل.',
     duplicate: 'تم إدخال هذا الصنف من قبل.\n\nهل تريد إدخاله مرة أخرى؟',
@@ -614,6 +627,7 @@ $('undoBtn').onclick = async () => {
 // ---------- Step 2: barcode ----------
 
 function startScan() {
+  $('manualBox').classList.add('hidden');
   if (!reader) reader = new ZXing.BrowserMultiFormatReader();
   $('status').textContent = t('pointCamera');
   reader.decodeFromVideoDevice(undefined, 'video', (result) => {
@@ -657,10 +671,30 @@ $('backToPhotoBtn').onclick = () => {
   updateUndo();
 };
 
+// Typed-in barcode: same checks as a scanned one
+$('typeBarcodeBtn').onclick = () => {
+  $('manualBox').classList.toggle('hidden');
+  if (!$('manualBox').classList.contains('hidden')) $('manualCode').focus();
+};
+
+function useTypedBarcode() {
+  const code = $('manualCode').value.trim();
+  if (!code) { toast(t('enterBarcode')); return; }
+  if (pendingCode) return;
+  pendingCode = code;
+  $('manualCode').value = '';
+  $('manualBox').classList.add('hidden');
+  stopScan();
+  handleScanned();
+}
+
+$('manualGoBtn').onclick = useTypedBarcode;
+$('manualCode').addEventListener('keydown', e => { if (e.key === 'Enter') useTypedBarcode(); });
+
 // ---------- Step 3: count, size and color, and note ----------
 
 function showEntry() {
-  $('code').textContent = pendingCode;
+  $('editCode').value = pendingCode;
   $('qty').value = '';
   $('note').value = '';
   clearVariants();
@@ -799,6 +833,9 @@ $('saveBtn').onclick = async () => {
     items.push({ size: '', color: '', quantity: Number(qty) });
   }
 
+  const barcode = $('editCode').value.trim();
+  if (!barcode) { toast(t('enterBarcode')); return; }
+
   const btn = $('saveBtn');
   btn.disabled = true;
 
@@ -810,14 +847,14 @@ $('saveBtn').onclick = async () => {
     const json = await apiPost({
       action: 'save',
       ...location,
-      barcode: pendingCode,
+      barcode: barcode,
       items: items,
       note: $('note').value.trim(),
       photo: currentPhoto
     });
     if (!json.ok) throw new Error(json.error || t('unknownError'));
     toast(t('saved'));
-    lastSaved = { row: json.row, lastRow: json.lastRow, barcode: pendingCode };
+    lastSaved = { row: json.row, lastRow: json.lastRow, barcode: barcode };
     resetItem();
     showOnly('photoStep');               // next item starts with a photo
     updateUndo();
